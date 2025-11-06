@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="en" class=""><head><script>window.livecodes = window.livecodes || {};</script><title>Autopilot voice assistant ver5</title><meta name="title" content="Autopilot voice assistant ver5"><meta name="description" content="With keyboard "><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0"><link rel="stylesheet" href="./style.css"><script src="https://cdn.jsdelivr.net/npm/es-module-shims@1.10.0/dist/es-module-shims.js" async=""></script><script type="importmap">{
+  "imports": {}
+}</script></head><body>
+
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Voice Assistant Kiosk</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Firebase -->
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-database-compat.js"></script>
+
+    <!-- Custom Styles -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #111827; color: #f9fafb; }
+        #mic-btn.listening {
+            animation: pulse 1.5s infinite;
+        }
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.7); }
+            70% { box-shadow: 0 0 0 20px rgba(99, 102, 241, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0); }
+        }
+        .transcript-user { text-align: right; color: #a5b4fc; }
+        .transcript-assistant { text-align: left; color: #e5e7eb; }
+        
+        .digital-font { font-family: 'Orbitron', sans-serif; }
+        .light {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background-color: #333;
+            transition: background-color 0.3s ease;
+            box-shadow: 0 0 5px rgba(0,0,0,0.5) inset;
+        }
+        .light.red { background-color: #ef4444; box-shadow: 0 0 15px #ef4444; }
+        .light.yellow { background-color: #f59e0b; box-shadow: 0 0 15px #f59e0b; }
+        .light.green { background-color: #22c55e; box-shadow: 0 0 15px #22c55e; }
+        
+        /* On-screen keyboard styles */
+        .keyboard-key {
+            background-color: #4b5563; /* gray-600 */
+            border-radius: 0.375rem; /* rounded-md */
+            padding-top: 0.75rem;
+            padding-bottom: 0.75rem;
+            text-align: center;
+            cursor: pointer;
+            user-select: none;
+            transition: all 0.1s ease-in-out;
+            font-weight: 500;
+        }
+        .keyboard-key:hover {
+            background-color: #6b7280; /* gray-500 */
+        }
+        .keyboard-key:active {
+            transform: scale(0.95);
+        }
+        .keyboard-key.wide { grid-column: span 2 / span 2; }
+        .keyboard-key.extra-wide { grid-column: span 8 / span 8; }
+        .keyboard-key.backspace { grid-column: span 2 / span 2; }
+
+    </style>
+
+
+
+    <div id="language-selection-view" class="w-full max-w-md mx-auto text-center p-8 bg-gray-800 rounded-2xl shadow-lg">
+        <h1 class="text-3xl font-bold mb-2">Select Language</h1>
+        <p class="text-gray-400 mb-8">Please choose your preferred language.</p>
+        <div class="space-y-4">
+            <button data-lang="en-IN" class="lang-btn w-full bg-indigo-600 text-white font-semibold py-3 px-4 rounded-lg shadow-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 text-lg">
+                English
+            </button>
+            <button data-lang="hi-IN" class="lang-btn w-full bg-indigo-600 text-white font-semibold py-3 px-4 rounded-lg shadow-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 text-lg">
+                हिंदी (Hindi)
+            </button>
+            <button data-lang="pa-IN" class="lang-btn w-full bg-indigo-600 text-white font-semibold py-3 px-4 rounded-lg shadow-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 text-lg">
+                ਪੰਜਾਬੀ (Punjabi)
+            </button>
+        </div>
+    </div>
+
+    <div id="main-app-container" class="hidden">
+        <div id="kiosk-view" class="w-full max-w-2xl mx-auto p-8 rounded-2xl shadow-lg bg-gray-800 text-center">
+            <h1 id="status-text" class="text-3xl font-bold mb-4">Welcome</h1>
+            <p id="sub-status-text" class="text-lg text-gray-400 mb-6">Click the microphone to get your token</p>
+
+            <div id="transcript-container" class="h-48 bg-gray-900 rounded-lg p-4 mb-6 overflow-y-auto text-left flex flex-col gap-2">
+                <!-- Transcript will appear here -->
+            </div>
+
+            <button id="mic-btn" class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-full p-6 transition duration-300 ease-in-out transform hover:scale-105 focus:outline-none">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-12 w-12" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M7 4a3 3 0 016 0v4a3 3 0 11-6 0V4zm5 8a5 5 0 01-10 0H0v1.5A1.5 1.5 0 001.5 15h17A1.5 1.5 0 0020 13.5V12h-2z" clip-rule="evenodd"></path>
+                </svg>
+            </button>
+
+            <div id="unsupported-browser" class="hidden mt-4 text-red-400">
+                <p>Sorry, your browser does not support the Web Speech API. Please use Google Chrome or Microsoft Edge.</p>
+            </div>
+        </div>
+        
+        <div id="token-details-view" class="hidden w-full max-w-sm mx-auto bg-gray-800 text-white p-6 sm:p-8 rounded-2xl shadow-lg">
+            <h2 class="text-2xl font-bold text-center mb-6">Your Token Details</h2>
+            
+            <div class="space-y-4">
+                <div>
+                    <p class="text-sm text-gray-400">Your Name</p>
+                    <p id="customer-name-display" class="text-lg font-semibold">-</p>
+                </div>
+                <div>
+                    <p class="text-sm text-gray-400">Your Token Number</p>
+                    <p id="token-number-display" class="text-5xl font-extrabold text-indigo-400 text-center py-4">-</p>
+                </div>
+                <div>
+                    <p class="text-sm text-gray-400">Current Status</p>
+                    <p id="status-display" class="text-lg font-semibold text-center">-</p>
+                </div>
+                
+                <div id="traffic-light-container" class="hidden text-center p-4 bg-gray-900 rounded-lg">
+                    <div class="flex justify-center items-center space-x-4 mb-3">
+                        <div id="light-red" class="light"></div>
+                        <div id="light-yellow" class="light"></div>
+                        <div id="light-green" class="light"></div>
+                    </div>
+                    <p id="eta-display" class="text-5xl digital-font tracking-widest"></p>
+                    <p id="eta-status-text" class="mt-1 text-lg font-semibold uppercase tracking-wider"></p>
+                </div>
+
+                <div>
+                    <p class="text-sm text-gray-400">Currently Serving Token</p>
+                    <p id="serving-token-display" class="text-lg font-semibold text-center">-</p>
+                </div>
+            </div>
+            <button id="start-over-btn" class="mt-8 w-full bg-indigo-600 text-white py-2 px-4 rounded-md hover:bg-indigo-700 font-semibold">New Customer</button>
+        </div>
+         <!-- Manual Input View with On-Screen Keyboard -->
+        <div id="manual-input-view" class="hidden fixed inset-0 bg-gray-900 bg-opacity-95 flex flex-col items-center justify-end p-2 sm:p-4 z-50">
+            <div class="w-full max-w-3xl bg-gray-800 p-4 rounded-t-lg">
+                <h2 id="manual-input-prompt" class="text-xl font-semibold mb-4 text-center"></h2>
+                <input type="text" id="manual-input-field" class="w-full text-center text-2xl bg-gray-700 border-2 border-gray-600 rounded-lg p-3 mb-4 focus:outline-none focus:border-indigo-500" readonly="">
+                <div id="keyboard-container" class="grid grid-cols-10 gap-1 text-lg">
+                    <!-- Keyboard keys will be generated here by JS -->
+                </div>
+                <div class="grid grid-cols-2 gap-4 mt-4">
+                    <button id="manual-cancel-btn" class="w-full bg-red-600 text-white font-semibold py-3 px-4 rounded-lg shadow-md hover:bg-red-700">Cancel</button>
+                    <button id="manual-submit-btn" class="w-full bg-green-600 text-white font-semibold py-3 px-4 rounded-lg shadow-md hover:bg-green-700">Submit</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyC0_DQIiyaVQllFH4pxH1Dm3r2kFXXoOgc",
+            authDomain: "navrosetailorapp.firebaseapp.com",
+            databaseURL: "https://navrosetailorapp-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "navrosetailorapp"
+        };
+        
+        // --- Multilingual Support ---
+        const translations = {
+            'en-IN': {
+                welcome: 'Welcome', getToken: 'Click the microphone to get your token', listening: 'Listening...', sayGetToken: "Please say 'Give me a token'", howCanIHelp: 'How can I help you?',
+                whatsYourNamePrompt: "What's your name?", askForName: "Certainly. What's your name?", stateYourName: 'Please type or clearly state your full name.',
+                confirmNamePrompt: (name) => `Confirm Name: ${name}`, confirmName: (name) => `I have your name as ${name}. Is that correct?`, sayYesNo: 'Please say "Yes" or "No"',
+                whatsYourPhonePrompt: "What's your mobile number?", askForPhone: "Great. What's your 10-digit mobile number?", stateYourPhone: 'Please type or state your 10-digit mobile number.',
+                apologyName: "My apologies. Please tell me your name again.",
+                confirmPhonePrompt: (mobile) => `Confirm Number: ${mobile}`, confirmPhone: (mobile) => `I have your mobile number as ${mobile.split('').join(' ')}. Is this correct?`,
+                invalidPhone: "That doesn't seem to be a valid 10-digit mobile number. Please try again.", tryPhoneAgain: "Okay, let's try the mobile number again.",
+                generatingToken: 'Generating Token...', pleaseWait: 'Please wait a moment.',
+                tokenSuccess: (name, token) => `All set, ${name}. Your token number is ${token}.`,
+                tokenError: "I'm sorry, there was an error creating your token. Please ask for assistance.",
+                micDenied: 'Microphone Access Denied', micDeniedInstruction: 'Please enable microphone access in your browser settings.',
+                noSpeech: "I didn't hear anything. Let's try that again.", generalError: "Sorry, I ran into a problem with voice recognition. Let's start over.",
+                tokenDetailsTitle: 'Your Token Details', yourName: 'Your Name', yourToken: 'Your Token Number', currentStatus: 'Current Status', servingToken: 'Currently Serving Token', newCustomer: 'New Customer'
+            },
+            'hi-IN': {
+                welcome: 'आपका स्वागत है', getToken: 'अपना टोकन पाने के लिए माइक्रोफ़ोन पर क्लिक करें', listening: 'सुन रहा हूँ...', sayGetToken: "कृपया कहें 'मुझे टोकन दो'", howCanIHelp: 'मैं आपकी क्या मदद कर सकता हूँ?',
+                whatsYourNamePrompt: 'आपका नाम क्या है?', askForName: 'ज़रूर। आपका नाम क्या है?', stateYourName: 'कृपया अपना पूरा नाम स्पष्ट रूप से टाइप करें या बताएं।',
+                confirmNamePrompt: (name) => `नाम की पुष्टि करें: ${name}`, confirmName: (name) => `मेरे पास आपका नाम ${name} है। क्या यह सही है?`, sayYesNo: 'कृपया "हाँ" या "नहीं" कहें',
+                whatsYourPhonePrompt: 'आपका मोबाइल नंबर क्या है?', askForPhone: 'बढ़िया। आपका 10 अंकों का मोबाइल नंबर क्या है?', stateYourPhone: 'कृपया अपना 10 अंकों का मोबाइल नंबर टाइप करें या बताएं।',
+                apologyName: 'मुझे माफ़ करना। कृपया अपना नाम फिर से बताएं।',
+                confirmPhonePrompt: (mobile) => `नंबर की पुष्टि करें: ${mobile}`, confirmPhone: (mobile) => `मेरे पास आपका मोबाइल नंबर है ${mobile.split('').join(' ')}। क्या यह सही है?`,
+                invalidPhone: 'यह 10 अंकों का वैध मोबाइल नंबर नहीं लगता। कृपया फिर से प्रयास करें।', tryPhoneAgain: 'ठीक है, चलिए मोबाइल नंबर फिर से प्रयास करते हैं।',
+                generatingToken: 'टोकन बना रहा हूँ...', pleaseWait: 'कृपया एक क्षण प्रतीक्षा करें।',
+                tokenSuccess: (name, token) => `सब हो गया, ${name}। आपका टोकन नंबर है ${token}।`,
+                tokenError: 'मुझे खेद है, आपका टोकन बनाने में कोई त्रुटि हुई। कृपया सहायता के लिए पूछें।',
+                micDenied: 'माइक्रोफ़ोन एक्सेस अस्वीकृत', micDeniedInstruction: 'कृपया अपनी ब्राउज़र सेटिंग्स में माइक्रोफ़ोन एक्सेस सक्षम करें।',
+                noSpeech: 'मैंने कुछ नहीं सुना। चलिए फिर से प्रयास करते हैं।', generalError: 'क्षमा करें, मुझे आवाज़ पहचानने में समस्या हुई। चलिए फिर से शुरू करते हैं।',
+                tokenDetailsTitle: 'आपके टोकन का विवरण', yourName: 'आपका नाम', yourToken: 'आपका टोकन नंबर', currentStatus: 'वर्तमान स्थिति', servingToken: 'वर्तमान में सर्विस टोकन', newCustomer: 'नया ग्राहक'
+            },
+            'pa-IN': {
+                welcome: 'ਜੀ ਆਇਆਂ ਨੂੰ', getToken: 'ਆਪਣਾ ਟੋਕਨ ਲੈਣ ਲਈ ਮਾਈਕ੍ਰੋਫੋਨ \'ਤੇ ਕਲਿੱਕ ਕਰੋ', listening: 'ਸੁਣ ਰਿਹਾ ਹਾਂ...', sayGetToken: "ਕਿਰਪਾ ਕਰਕੇ ਕਹੋ 'ਮੈਨੂੰ ਟੋਕਨ ਦਿਓ'", howCanIHelp: 'ਮੈਂ ਤੁਹਾਡੀ ਕੀ ਮਦਦ ਕਰ ਸਕਦਾ ਹਾਂ?',
+                whatsYourNamePrompt: 'ਤੁਹਾਡਾ ਨਾਮ ਕੀ ਹੈ?', askForName: 'ਜ਼ਰੂਰ। ਤੁਹਾਡਾ ਨਾਮ ਕੀ ਹੈ?', stateYourName: 'ਕਿਰਪਾ ਕਰਕੇ ਆਪਣਾ ਪੂਰਾ ਨਾਮ ਸਪਸ਼ਟ ਤੌਰ \'ਤੇ ਟਾਈਪ ਕਰੋ ਜਾਂ ਦੱਸੋ।',
+                confirmNamePrompt: (name) => `ਨਾਮ ਦੀ ਪੁਸ਼ਟੀ ਕਰੋ: ${name}`, confirmName: (name) => `ਮੇਰੇ ਕੋਲ ਤੁਹਾਡਾ ਨਾਮ ${name} ਹੈ। ਕੀ ਇਹ ਸਹੀ ਹੈ?`, sayYesNo: 'ਕਿਰਪਾ ਕਰਕੇ "ਹਾਂ" ਜਾਂ "ਨਹੀਂ" ਕਹੋ',
+                whatsYourPhonePrompt: 'ਤੁਹਾਡਾ ਮੋਬਾਈਲ ਨੰਬਰ ਕੀ ਹੈ?', askForPhone: 'ਬਹੁਤ ਵਧੀਆ। ਤੁਹਾਡਾ 10-ਅੰਕਾਂ ਦਾ ਮੋਬਾਈਲ ਨੰਬਰ ਕੀ ਹੈ?', stateYourPhone: 'ਕਿਰਪਾ ਕਰਕੇ ਆਪਣਾ 10-ਅੰਕਾਂ ਦਾ ਮੋਬਾਈਲ ਨੰਬਰ ਟਾਈਪ ਕਰੋ ਜਾਂ ਦੱਸੋ।',
+                apologyName: 'ਮੈਨੂੰ ਮਾਫ਼ ਕਰਨਾ। ਕਿਰਪਾ ਕਰਕੇ ਆਪਣਾ ਨਾਮ ਦੁਬਾਰਾ ਦੱਸੋ।',
+                confirmPhonePrompt: (mobile) => `ਨੰਬਰ ਦੀ ਪੁਸ਼ਟੀ ਕਰੋ: ${mobile}`, confirmPhone: (mobile) => `ਮੇਰੇ ਕੋਲ ਤੁਹਾਡਾ ਮੋਬਾਈਲ ਨੰਬਰ ਹੈ ${mobile.split('').join(' ')}। ਕੀ ਇਹ ਸਹੀ ਹੈ?`,
+                invalidPhone: 'ਇਹ 10-ਅੰਕਾਂ ਦਾ ਸਹੀ ਮੋਬਾਈਲ ਨੰਬਰ ਨਹੀਂ ਲੱਗਦਾ। ਕਿਰਪਾ ਕਰਕੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।', tryPhoneAgain: 'ਠੀਕ ਹੈ, ਆਓ ਮੋਬਾਈਲ ਨੰਬਰ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੀਏ।',
+                generatingToken: 'ਟੋਕਨ ਬਣਾ ਰਿਹਾ ਹਾਂ...', pleaseWait: 'ਕਿਰਪਾ ਕਰਕੇ ਇੱਕ ਪਲ ਉਡੀਕ ਕਰੋ।',
+                tokenSuccess: (name, token) => `ਸਭ ਹੋ ਗਿਆ, ${name}। ਤੁਹਾਡਾ ਟੋਕਨ ਨੰਬਰ ਹੈ ${token}।`,
+                tokenError: 'ਮੈਨੂੰ ਮਾਫ਼ ਕਰਨਾ, ਤੁਹਾਡਾ ਟੋਕਨ ਬਣਾਉਣ ਵਿੱਚ ਕੋਈ ਗਲਤੀ ਹੋ ਗਈ ਹੈ। ਕਿਰਪਾ ਕਰਕੇ ਸਹਾਇਤਾ ਲਈ ਪੁੱਛੋ।',
+                micDenied: 'ਮਾਈਕ੍ਰੋਫੋਨ ਪਹੁੰਚ ਤੋਂ ਇਨਕਾਰ ਕੀਤਾ ਗਿਆ', micDeniedInstruction: 'ਕਿਰਪਾ ਕਰਕੇ ਆਪਣੇ ਬ੍ਰਾਊਜ਼ਰ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਮਾਈਕ੍ਰੋਫੋਨ ਪਹੁੰਚ ਨੂੰ ਸਮਰੱਥ ਬਣਾਓ।',
+                noSpeech: 'ਮੈਂ ਕੁਝ ਨਹੀਂ ਸੁਣਿਆ। ਆਓ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੀਏ।', generalError: 'ਮਾਫ਼ ਕਰਨਾ, ਮੈਨੂੰ ਆਵਾਜ਼ ਪਛਾਣਨ ਵਿੱਚ ਇੱਕ ਸਮੱਸਿਆ ਆਈ ਹੈ। ਆਓ ਦੁਬਾਰਾ ਸ਼ੁਰੂ ਕਰੀਏ।',
+                tokenDetailsTitle: 'ਤੁਹਾਡੇ ਟੋਕਨ ਦੇ ਵੇਰਵੇ', yourName: 'ਤੁਹਾਡਾ ਨਾਮ', yourToken: 'ਤੁਹਾਡਾ ਟੋਕਨ ਨੰਬਰ', currentStatus: 'ਮੌਜੂਦਾ ਸਥਿਤੀ', servingToken: 'ਸੇਵਾ ਵਿੱਚ ਟੋਕਨ', newCustomer: 'ਨਵਾਂ ਗਾਹਕ'
+            }
+        };
+
+        const keywords = {
+            'en-IN': { token: ['token'], yes: ['yes', 'yeah', 'correct'], no: ['no', 'nope', 'wrong'] },
+            'hi-IN': { token: ['टोकन'], yes: ['हाँ', 'हां', 'सही'], no: ['नहीं', 'गलत'] },
+            'pa-IN': { token: ['ਟੋਕਨ'], yes: ['ਹਾਂ', 'ਸਹੀ ਹੈ'], no: ['ਨਹੀਂ', 'ਗਲਤ'] }
+        };
+
+        let db, recognition, currentLang;
+        let state = 'IDLE'; // IDLE, WAITING_FOR_COMMAND, LISTENING_FOR_NAME, CONFIRMING_NAME, LISTENING_FOR_PHONE, CONFIRMING_PHONE, CREATING_TOKEN
+        let tempCustomer = { name: '', mobile: '' };
+        let isRecognizing = false;
+        
+        let customerTokenRef = null, servingTokenRef = null, countdownInterval = null, autoResetTimer = null;
+
+        const langSelectionView = document.getElementById('language-selection-view');
+        const mainAppContainer = document.getElementById('main-app-container');
+        const kioskView = document.getElementById('kiosk-view');
+        const tokenDetailsView = document.getElementById('token-details-view');
+        const statusText = document.getElementById('status-text');
+        const subStatusText = document.getElementById('sub-status-text');
+        const micBtn = document.getElementById('mic-btn');
+        const transcriptContainer = document.getElementById('transcript-container');
+        const manualInputView = document.getElementById('manual-input-view');
+        const manualInputPrompt = document.getElementById('manual-input-prompt');
+        const manualInputField = document.getElementById('manual-input-field');
+        const keyboardContainer = document.getElementById('keyboard-container');
+        const manualSubmitBtn = document.getElementById('manual-submit-btn');
+        const manualCancelBtn = document.getElementById('manual-cancel-btn');
+        
+        const T = (key, ...args) => {
+            const template = translations[currentLang]?.[key];
+            if (typeof template === 'function') {
+                return template(...args);
+            }
+            return template || key;
+        };
+
+        function getTodayDateString() { return new Date().toISOString().slice(0, 10); }
+
+        function updateTranscript(speaker, text) {
+            if (!transcriptContainer) return;
+            const p = document.createElement('p');
+            p.textContent = text;
+            p.className = speaker === 'user' ? 'transcript-user' : 'transcript-assistant';
+            transcriptContainer.appendChild(p);
+            transcriptContainer.scrollTop = transcriptContainer.scrollHeight;
+        }
+
+        function speak(text, onEndCallback) {
+            if (recognition && isRecognizing) {
+                recognition.stop();
+            }
+            updateTranscript('assistant', text);
+            speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = currentLang;
+            utterance.rate = 0.9;
+            utterance.onend = () => { if (onEndCallback) onEndCallback(); };
+            speechSynthesis.speak(utterance);
+        }
+
+        function startListening() {
+            if (recognition && state !== 'CREATING_TOKEN' && !isRecognizing) {
+                try {
+                    recognition.lang = currentLang;
+                    recognition.start();
+                } catch(e) { 
+                    console.error("Recognition start error:", e); 
+                    isRecognizing = false;
+                    if (micBtn) micBtn.classList.remove('listening');
+                }
+            }
+        }
+        
+        function resetState() {
+            state = 'IDLE';
+            tempCustomer = { name: '', mobile: '' };
+            if (statusText) statusText.textContent = T('welcome');
+            if (subStatusText) subStatusText.textContent = T('getToken');
+            if (micBtn) micBtn.disabled = false;
+            hideManualInput();
+            setTimeout(() => { if(transcriptContainer) transcriptContainer.innerHTML = ''; }, 8000);
+        }
+
+        function resetToLanguageSelection() {
+            clearTimeout(autoResetTimer);
+            if(customerTokenRef) customerTokenRef.off();
+            if(servingTokenRef) servingTokenRef.off();
+            if (countdownInterval) clearInterval(countdownInterval);
+            if (mainAppContainer) mainAppContainer.classList.add('hidden');
+            if (langSelectionView) langSelectionView.classList.remove('hidden');
+            if (kioskView) kioskView.classList.remove('hidden');
+            if (tokenDetailsView) tokenDetailsView.classList.add('hidden');
+            resetState();
+        }
+
+        function updateCountdown(eta) {
+            if (countdownInterval) clearInterval(countdownInterval);
+            const trafficLightContainer = document.getElementById('traffic-light-container');
+            if (!trafficLightContainer) return;
+
+            if (!eta) {
+                trafficLightContainer.classList.add('hidden');
+                return;
+            }
+            trafficLightContainer.classList.remove('hidden');
+
+            const update = () => {
+                const etaDisplay = document.getElementById('eta-display');
+                const etaStatusText = document.getElementById('eta-status-text');
+                const lightRed = document.getElementById('light-red');
+                const lightYellow = document.getElementById('light-yellow');
+                const lightGreen = document.getElementById('light-green');
+                if (!etaDisplay || !etaStatusText || !lightRed || !lightYellow || !lightGreen) return;
+
+                const distance = eta - new Date().getTime();
+                lightRed.classList.remove('red');
+                lightYellow.classList.remove('yellow');
+                lightGreen.classList.remove('green');
+
+                if (distance < 0) {
+                    clearInterval(countdownInterval);
+                    etaDisplay.textContent = 'SOON';
+                    etaStatusText.textContent = 'YOUR TURN IS NEXT';
+                    lightGreen.classList.add('green');
+                    return;
+                }
+                const minutes = Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60));
+                const seconds = Math.floor((distance % (1000 * 60)) / 1000);
+                etaDisplay.textContent = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+                if (minutes > 5) {
+                    etaStatusText.textContent = 'PLEASE WAIT';
+                    lightRed.classList.add('red');
+                } else if (minutes >= 1) {
+                    etaStatusText.textContent = 'GETTING CLOSER';
+                    lightYellow.classList.add('yellow');
+                } else {
+                    etaStatusText.textContent = 'YOUR TURN IS NEXT';
+                    lightGreen.classList.add('green');
+                }
+            };
+            update();
+            countdownInterval = setInterval(update, 1000);
+        }
+
+        function renderTokenDetails(data) {
+            const statusDisplay = document.getElementById('status-display');
+            if(statusDisplay) statusDisplay.textContent = data.status || '-';
+            
+            if (data.status === 'Waiting' && data.eta) {
+                 updateCountdown(data.eta);
+            } else { 
+                if (countdownInterval) clearInterval(countdownInterval);
+                const trafficLightContainer = document.getElementById('traffic-light-container');
+                if (trafficLightContainer) trafficLightContainer.classList.add('hidden');
+            }
+        }
+
+        function listenForTokenChanges(customerKey) {
+            const today = getTodayDateString();
+            const queueRef = db.ref(`queues/${today}`);
+
+            if (customerTokenRef) customerTokenRef.off();
+            customerTokenRef = db.ref(`queues/${today}/${customerKey}`);
+            customerTokenRef.on('value', tokenSnapshot => { if (tokenSnapshot.exists()) renderTokenDetails(tokenSnapshot.val()); else resetToLanguageSelection(); });
+            
+            if (servingTokenRef) servingTokenRef.off();
+            servingTokenRef = queueRef.orderByChild('status').equalTo('Serving');
+            servingTokenRef.on('value', snapshot => { 
+                const servingTokenDisplay = document.getElementById('serving-token-display');
+                if (servingTokenDisplay) {
+                    servingTokenDisplay.textContent = snapshot.exists() ? Object.values(snapshot.val())[0].tokenNumber : '-';
+                }
+            });
+        }
+        
+        function showTokenDetails(customerKey, customerName, tokenNumber) {
+            if(kioskView) kioskView.classList.add('hidden');
+            if(tokenDetailsView) tokenDetailsView.classList.remove('hidden');
+
+            const detailsView = document.querySelector('#token-details-view');
+            if (detailsView) {
+                const h2 = detailsView.querySelector('h2');
+                if (h2) h2.textContent = T('tokenDetailsTitle');
+
+                const labels = detailsView.querySelectorAll('p.text-sm');
+                if (labels.length > 4) {
+                    labels[0].textContent = T('yourName');
+                    labels[1].textContent = T('yourToken');
+                    labels[2].textContent = T('currentStatus');
+                    labels[4].textContent = T('servingToken');
+                }
+                const startOverBtn = detailsView.querySelector('#start-over-btn');
+                if (startOverBtn) startOverBtn.textContent = T('newCustomer');
+            }
+            
+            const customerNameDisplay = document.getElementById('customer-name-display');
+            if (customerNameDisplay) customerNameDisplay.textContent = customerName;
+
+            const tokenNumberDisplay = document.getElementById('token-number-display');
+            if (tokenNumberDisplay) tokenNumberDisplay.textContent = tokenNumber;
+
+            const statusDisplay = document.getElementById('status-display');
+            if (statusDisplay) statusDisplay.textContent = 'Waiting';
+
+            listenForTokenChanges(customerKey);
+            clearTimeout(autoResetTimer);
+            autoResetTimer = setTimeout(resetToLanguageSelection, 60000); // 60 seconds
+        }
+
+        async function createTokenInFirebase(customerName, mobileNumber) {
+            state = 'CREATING_TOKEN';
+            if (micBtn) micBtn.disabled = true;
+            if (statusText) statusText.textContent = T('generatingToken'); 
+            if (subStatusText) subStatusText.textContent = T('pleaseWait');
+
+            const today = getTodayDateString();
+            try {
+                const snapshot = await db.ref(`queues/${today}`).orderByChild('tokenNumber').limitToLast(1).once('value');
+                const lastToken = snapshot.exists() ? Object.values(snapshot.val())[0].tokenNumber : 0;
+                const newCustomer = { tokenNumber: lastToken + 1, customerName, mobileNumber, status: 'Waiting', timestamp: new Date().toISOString() };
+                const newRef = await db.ref(`queues/${today}`).push(newCustomer);
+                return { key: newRef.key, ...newCustomer };
+            } catch (error) {
+                console.error("Firebase error:", error);
+                speak(T('tokenError'), resetState);
+                return null;
+            }
+        }
+        
+        // --- Manual Input & Keyboard Logic ---
+        function generateKeyboard(type) {
+            keyboardContainer.innerHTML = '';
+            let keys = [];
+            if (type === 'alpha') {
+                keys = [
+                    'Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P',
+                    'A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', 'Backspace',
+                    'Z', 'X', 'C', 'V', 'B', 'N', 'M', ' ',
+                ];
+            } else if (type === 'numeric') {
+                keys = [
+                    '1', '2', '3',
+                    '4', '5', '6',
+                    '7', '8', '9',
+                    'Backspace', '0',
+                ];
+                 keyboardContainer.classList.remove('grid-cols-10');
+                 keyboardContainer.classList.add('grid-cols-3');
+            }
+
+            if (type === 'alpha') {
+                keyboardContainer.classList.remove('grid-cols-3');
+                keyboardContainer.classList.add('grid-cols-10');
+            }
+            
+            keys.forEach(key => {
+                const keyElement = document.createElement('div');
+                keyElement.classList.add('keyboard-key');
+                keyElement.textContent = key === 'Backspace' ? '⌫' : key;
+                keyElement.dataset.key = key;
+
+                if (key === 'Backspace') keyElement.classList.add('backspace');
+                if (key === ' ') keyElement.classList.add('extra-wide');
+                
+                keyboardContainer.appendChild(keyElement);
+            });
+        }
+
+        function showManualInput(type) {
+             if (recognition && isRecognizing) {
+                recognition.stop();
+            }
+            generateKeyboard(type);
+            manualInputField.value = '';
+            manualInputView.classList.remove('hidden');
+            if (type === 'alpha') {
+                manualInputPrompt.textContent = T('whatsYourNamePrompt');
+                manualInputField.type = 'text';
+            } else {
+                manualInputPrompt.textContent = T('whatsYourPhonePrompt');
+                manualInputField.type = 'tel';
+            }
+        }
+        
+        function hideManualInput() {
+            manualInputView.classList.add('hidden');
+        }
+
+        function handleRecognitionResult(event) {
+            const transcript = Array.from(event.results).map(r => r[0].transcript).join('');
+            if(!transcript) return;
+            updateTranscript('user', transcript);
+            const lowercaseTranscript = transcript.toLowerCase().trim();
+
+            switch (state) {
+                case 'WAITING_FOR_COMMAND':
+                    if (keywords[currentLang].token.some(word => lowercaseTranscript.includes(word))) {
+                        state = 'LISTENING_FOR_NAME';
+                        if (statusText) statusText.textContent = T('whatsYourNamePrompt'); 
+                        if (subStatusText) subStatusText.textContent = T('stateYourName');
+                        speak(T('askForName'), () => showManualInput('alpha'));
+                    } else { 
+                        speak(T('sayGetToken'), startListening); 
+                    }
+                    break;
+                case 'LISTENING_FOR_NAME': // This state is now primarily for manual input
+                    break;
+                case 'CONFIRMING_NAME':
+                    if (keywords[currentLang].yes.some(word => lowercaseTranscript.includes(word))) {
+                        state = 'LISTENING_FOR_PHONE';
+                        if (statusText) statusText.textContent = T('whatsYourPhonePrompt');
+                        if (subStatusText) subStatusText.textContent = T('stateYourPhone');
+                        speak(T('askForPhone'), () => showManualInput('numeric'));
+                    } else if (keywords[currentLang].no.some(word => lowercaseTranscript.includes(word))) {
+                        state = 'LISTENING_FOR_NAME';
+                        if (statusText) statusText.textContent = T('whatsYourNamePrompt');
+                        if (subStatusText) subStatusText.textContent = T('stateYourName');
+                        speak(T('apologyName'), () => showManualInput('alpha'));
+                    } else {
+                        speak(T('sayYesNo'), startListening);
+                    }
+                    break;
+                case 'LISTENING_FOR_PHONE': // This state is now primarily for manual input
+                    break;
+                case 'CONFIRMING_PHONE':
+                    if (keywords[currentLang].yes.some(word => lowercaseTranscript.includes(word))) {
+                        createTokenInFirebase(tempCustomer.name, tempCustomer.mobile)
+                            .then(result => {
+                                if (result) {
+                                    speak(T('tokenSuccess', result.customerName, result.tokenNumber), () => {
+                                         showTokenDetails(result.key, result.customerName, result.tokenNumber);
+                                    });
+                                }
+                            });
+                    } else if (keywords[currentLang].no.some(word => lowercaseTranscript.includes(word))) {
+                        state = 'LISTENING_FOR_PHONE';
+                        if (statusText) statusText.textContent = T('whatsYourPhonePrompt');
+                        if (subStatusText) subStatusText.textContent = T('stateYourPhone');
+                        speak(T('tryPhoneAgain'), () => showManualInput('numeric'));
+                    } else {
+                        speak(T('sayYesNo'), startListening);
+                    }
+                    break;
+            }
+        }
+
+        function initSpeechRecognition() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRecognition) {
+                const unsupportedEl = document.getElementById('unsupported-browser');
+                if (unsupportedEl) unsupportedEl.classList.remove('hidden');
+                if (micBtn) micBtn.disabled = true;
+                return;
+            }
+            recognition = new SpeechRecognition();
+            recognition.continuous = false;
+            recognition.interimResults = false;
+            
+            recognition.onstart = () => {
+                isRecognizing = true;
+                if (micBtn) micBtn.classList.add('listening');
+                if (statusText) statusText.textContent = T('listening');
+            };
+            
+            recognition.onend = () => {
+                isRecognizing = false;
+                if (micBtn) micBtn.classList.remove('listening');
+            };
+            
+            recognition.onerror = (event) => {
+                isRecognizing = false;
+                if (micBtn) micBtn.classList.remove('listening');
+                console.error('Speech recognition error:', event.error);
+                if (event.error === 'no-speech') {
+                    speak(T('noSpeech'), resetState);
+                } else if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+                    if (statusText) statusText.textContent = T('micDenied');
+                    if (subStatusText) subStatusText.textContent = T('micDeniedInstruction');
+                } else {
+                    speak(T('generalError'), resetState);
+                }
+            };
+
+            recognition.onresult = handleRecognitionResult;
+        }
+
+        function startKiosk(lang) {
+            currentLang = lang;
+            if (langSelectionView) langSelectionView.classList.add('hidden');
+            if (mainAppContainer) mainAppContainer.classList.remove('hidden');
+            resetState();
+        }
+        
+        function handleManualSubmit() {
+            const value = manualInputField.value.trim();
+            hideManualInput();
+
+            if (state === 'LISTENING_FOR_NAME') {
+                if (value) {
+                    tempCustomer.name = value;
+                    updateTranscript('user', `(Typed) ${value}`);
+                    state = 'CONFIRMING_NAME';
+                    if (statusText) statusText.textContent = T('confirmNamePrompt', tempCustomer.name);
+                    if (subStatusText) subStatusText.textContent = T('sayYesNo');
+                    speak(T('confirmName', tempCustomer.name), startListening);
+                } else {
+                    // If empty, ask again
+                    state = 'LISTENING_FOR_NAME';
+                    speak(T('apologyName'), () => showManualInput('alpha'));
+                }
+            } else if (state === 'LISTENING_FOR_PHONE') {
+                const mobile = value.replace(/\D/g, '');
+                if (mobile.length === 10) {
+                    tempCustomer.mobile = mobile;
+                    updateTranscript('user', `(Typed) ${value}`);
+                    state = 'CONFIRMING_PHONE';
+                    if (statusText) statusText.textContent = T('confirmPhonePrompt', tempCustomer.mobile);
+                    if (subStatusText) subStatusText.textContent = T('sayYesNo');
+                    speak(T('confirmPhone', tempCustomer.mobile), startListening);
+                } else {
+                    state = 'LISTENING_FOR_PHONE';
+                    speak(T('invalidPhone'), () => showManualInput('numeric'));
+                }
+            }
+        }
+
+
+        document.addEventListener('DOMContentLoaded', () => {
+            try {
+                if (!firebase.apps.length) {
+                    firebase.initializeApp(firebaseConfig);
+                }
+                db = firebase.database();
+
+                initSpeechRecognition();
+
+                document.querySelectorAll('.lang-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        startKiosk(e.currentTarget.dataset.lang);
+                    });
+                });
+
+                if (micBtn) {
+                    micBtn.addEventListener('click', () => {
+                        if(isRecognizing) return;
+                        
+                        if (state === 'IDLE') {
+                            state = 'WAITING_FOR_COMMAND';
+                            speak(T('howCanIHelp'), startListening);
+                        } else {
+                            startListening();
+                        }
+                    });
+                }
+
+                const startOverBtn = document.getElementById('start-over-btn');
+                if (startOverBtn) {
+                    startOverBtn.addEventListener('click', resetToLanguageSelection);
+                }
+                
+                // Keyboard event listeners
+                keyboardContainer.addEventListener('click', (e) => {
+                    if (e.target.classList.contains('keyboard-key')) {
+                        const key = e.target.dataset.key;
+                        if (key === 'Backspace') {
+                            manualInputField.value = manualInputField.value.slice(0, -1);
+                        } else {
+                            manualInputField.value += key;
+                        }
+                    }
+                });
+                
+                manualSubmitBtn.addEventListener('click', handleManualSubmit);
+                manualCancelBtn.addEventListener('click', resetState);
+
+            } catch (e) {
+                console.error("Initialization failed:", e);
+                document.body.innerHTML = `<div class="p-8 text-center text-red-500"><h1>Error</h1><p>Could not connect to the database. The app will not work.</p></div>`;
+            }
+        });
+    </script>
+
+<script src="./script.js"></script></body></html>
